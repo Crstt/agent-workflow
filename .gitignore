@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+dist/
+.claude/settings.local.json
+.claude/worktrees/
+docs/loops/board/screens/
+screens/

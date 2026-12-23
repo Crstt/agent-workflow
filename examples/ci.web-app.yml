@@ -1,0 +1,125 @@
+# Copy to .github/workflows/app.yml and edit. What each part is for: docs/ci.md#adding-your-app
+name: App
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changes:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BASE...HEAD")
+            grep -qvE '^docs/|\.md$' <<< "$files" || code=false
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
+  backend:
+    name: backend (${{ matrix.script }} ${{ matrix.shard }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [test, 'test:tz']
+        shard: ${{ fromJSON(vars.CI_RUNNER && '["1/1"]' || '["1/3", "2/3", "3/3"]') }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ${{ !vars.CI_RUNNER && 'npm' || '' }}
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+        if: matrix.script == 'test' && startsWith(matrix.shard, '1/')
+      - run: npm run ${{ matrix.script }} -- --testTimeout=60000 --shard=${{ matrix.shard }} ${{ !vars.CI_RUNNER && '--maxWorkers=2' || '' }}
+
+  worker:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: ${{ !vars.CI_RUNNER && 'pip' || '' }}
+          cache-dependency-path: backend/worker/requirements.txt
+      - run: pip install -r backend/worker/requirements.txt pytest
+      - run: node scripts/gate.js worker
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ${{ !vars.CI_RUNNER && 'npm' || '' }}
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: node scripts/gate.js frontend
+
+  mobile:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: ${{ !vars.CI_RUNNER && 'npm' || '' }}
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm --prefix mobile ci
+      - run: node scripts/gate.js mobile
+
+  app-ok:
+    needs: [changes, backend, worker, frontend, mobile]
+    if: always()
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          ! grep -qE 'failure|cancelled' <<< "$RESULTS"

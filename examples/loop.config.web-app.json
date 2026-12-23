@@ -1,0 +1,78 @@
+{
+  "repo": "your-org/sample-app",
+  "trustedLogins": ["your-login"],
+  "maxBranch": 37,
+  "lanes": {
+    "backend": {
+      "components": ["backend", "db"],
+      "paths": ["backend/"],
+      "gate": ["npm --prefix backend run lint", "npm --prefix backend test"]
+    },
+    "worker": {
+      "components": ["worker"],
+      "paths": ["backend/worker/"],
+      "gate": ["python -m pytest -q backend/worker"]
+    },
+    "frontend": {
+      "components": ["frontend"],
+      "paths": ["frontend/"],
+      "gate": [
+        "npm --prefix frontend run lint",
+        "npm --prefix frontend test",
+        "npm --prefix frontend run build",
+        "npm --prefix frontend run size"
+      ]
+    },
+    "mobile": {
+      "components": ["mobile"],
+      "paths": ["mobile/"],
+      "gate": ["npm --prefix mobile run lint", "npm --prefix mobile test"],
+      "attended": { "theme": "ios", "needs": "the Mac with the iOS Simulator" }
+    },
+    "docs": {
+      "components": ["docs"],
+      "paths": ["docs/"],
+      "gate": ["node scripts/link-check.js"]
+    }
+  },
+  "packageRoots": ["backend", "backend/worker", "frontend", "mobile"],
+  "largeWhen": "migration|billing|permissions",
+  "notLocallyCheckable": "staging|hosted|simulator|testflight|sign[ -]in",
+  "auditBaseline": { "backend": 0, "frontend": 0, "mobile": 0 },
+  "migrations": { "dir": "backend/src/db/migrations", "baseline": "" },
+  "discord": {
+    "mentionUserId": "<your Discord user id>",
+    "channels": {
+      "claude": "<channel id>",
+      "retro": "<channel id>",
+      "pm": "<channel id>",
+      "suggested": "<channel id>"
+    },
+    "intake": { "bugs": "<channel id>", "ideas": "<channel id>" }
+  },
+  "liveCheck": {
+    "servers": [
+      {
+        "name": "api",
+        "cwd": "backend",
+        "command": ["node", "src/server.js"],
+        "env": { "PORT": "{port:api}", "DB_PATH": "{scratch}/live.db" },
+        "ready": "http://localhost:{port:api}/api/health"
+      },
+      {
+        "name": "web",
+        "cwd": "frontend",
+        "command": ["node", "node_modules/vite/bin/vite.js", "--port", "{port:web}", "--strictPort"],
+        "env": { "API_URL": "http://localhost:{port:api}" },
+        "ready": "http://localhost:{port:web}/"
+      }
+    ],
+    "seed": {
+      "cwd": "backend",
+      "command": ["node", "scripts/seed.js"],
+      "env": { "DB_PATH": "{scratch}/live.db" }
+    },
+    "baseUrl": "http://localhost:{port:web}",
+    "localStorage": { "theme": "{theme}" }
+  }
+}

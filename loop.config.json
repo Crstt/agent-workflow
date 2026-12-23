@@ -1,0 +1,23 @@
+{
+  "repo": "Crstt/agent-workflow",
+  "maxBranch": 37,
+  "lanes": {
+    "harness": {
+      "components": ["harness"],
+      "paths": ["scripts/", ".claude/", ".github/", "examples/"],
+      "gate": ["node scripts/test.js", "node scripts/comment-check.js"]
+    },
+    "docs": {
+      "components": ["docs"],
+      "paths": ["docs/"],
+      "gate": ["node scripts/link-check.js"]
+    }
+  },
+  "packageRoots": [],
+  "largeWhen": "migration",
+  "notLocallyCheckable": "staging|hosted|production|simulator|sign[ -]in",
+  "auditBaseline": {},
+  "migrations": { "dir": "", "baseline": "" },
+  "discord": { "mentionUserId": "", "channels": {}, "intake": {} },
+  "liveCheck": null
+}
