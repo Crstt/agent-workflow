@@ -42,8 +42,6 @@ test('link-check reports dead files, anchors and code pointers only', (t) => {
   assert.deepStrictEqual(deadLinks(root, Object.keys(files)), ['docs/a.md: c.md', 'docs/a.md: b.md#nope', 'src/x.js: docs/missing.md']);
 });
 
-test('deliberately red', () => assert.fail('testing the merge rules'));
-
 test('a file belongs to the lane with the longest matching path', () => {
   assert.deepStrictEqual(lanesOf(['backend/src/a.js', 'backend/worker/b.py', 'README.md']), ['backend', 'worker']);
 });
